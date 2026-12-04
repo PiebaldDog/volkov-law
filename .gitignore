@@ -7,3 +7,6 @@ desktop.ini
 # Local temp
 .tmp/
 .temp/
+__pycache__/
+*.pyc
+*.bak*
