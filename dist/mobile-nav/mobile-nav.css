@@ -1,0 +1,260 @@
+/* ============================================================================
+   МОБИЛЬНОЕ МЕНЮ (СЕНДВИЧ) — переносимый блок
+   ----------------------------------------------------------------------------
+   Как подключить:
+     1) <link rel="stylesheet" href="mobile-nav.css">  (в <head>)
+     2) <script src="mobile-nav.js" defer></script>   (перед </body>)
+     3) Разметку из mobile-nav.html вставить в самое начало <body>
+
+   ЧТО ЗАМЕНИТЬ В РАЗМЕТКЕ: только список пунктов меню.
+
+   ПОЧЕМУ ТАК СДЕЛАНО
+   • Панель — position: absolute; top: 100% внутри липкой шапки. Не надо
+     вписывать высоту шапки числом: подпись логотипа или шрифт поменяют
+     высоту, и «магическая» константа развалится.
+   • Порог ширины задан ОДИН раз — в @media ниже. JS ничего не знает про
+     цифры: он определяет режим по тому, видна ли кнопка.
+   • Подпись логотипа прячется до 1200px — на 1080–1200 раскрытое меню
+     сжимает её в узкий столбец в несколько строк.
+   • Пока меню закрыто, у панели visibility: hidden — её ссылки не попадают
+     в порядок табуляции, но анимация открытия остаётся.
+
+   ТРЕБОВАНИЕ К ШАПКЕ: не ставить на .mn-header overflow: hidden и transform —
+     тогда absolute-позиционирование панели внутри неё сломается.
+
+   ПЕРЕКРАТИТЬ ЦВЕТА (файл подключать ПОСЛЕ этого):
+     .mn-header { --mn-accent: #ff5a00; --mn-accent-soft: #fff3e8; }
+   ============================================================================ */
+
+.mn-header {
+  /* ---- палитра (переопредели в своём CSS) ---- */
+  --mn-accent: #00769c;
+  --mn-accent-dark: #005f7d;
+  --mn-accent-soft: #e6f9fd;
+  --mn-surface: #ffffff;
+  --mn-bg: #f7fafb;
+  --mn-ink: #212529;
+  --mn-ink-soft: #5c6670;
+  --mn-border: #e6e9ec;
+  --mn-radius: 18px;
+  --mn-radius-sm: 12px;
+  --mn-header-h: 64px;
+
+  position: sticky;
+  top: 0;
+  z-index: 500;
+  background: rgba(255, 255, 255, .92);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--mn-border);
+  font-family: inherit;
+  color: var(--mn-ink);
+}
+
+.mn-header__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: var(--mn-header-h);
+}
+
+/* ---------------------------------------------------------------- логотип */
+.mn-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+.mn-logo__mark {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 18px;
+  background: linear-gradient(135deg, var(--mn-accent), var(--mn-accent-dark));
+  border-radius: var(--mn-radius-sm);
+}
+.mn-logo__text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.mn-logo__name { font-weight: 800; font-size: 18px; }
+.mn-logo__tagline {
+  /* По умолчанию прячем: на узких экранах она отнимает место у меню.
+     Возвращается с 1200px — @media в самом низу файла. */
+  display: none;
+  max-width: 230px;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--mn-ink-soft);
+}
+
+/* ---------------------------------------------------------------- кнопка-сендвич */
+.mn-toggle {
+  display: grid;
+  place-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  width: 44px;      /* 44px — минимальная комфортная тап-зона */
+  height: 44px;
+  padding: 0;
+  color: var(--mn-ink);
+  background: var(--mn-surface);
+  border: 1px solid var(--mn-border);
+  border-radius: var(--mn-radius-sm);
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease;
+}
+.mn-toggle:hover,
+.mn-toggle:focus-visible {
+  background: var(--mn-accent-soft);
+  border-color: var(--mn-accent);
+}
+.mn-toggle span {
+  display: block;
+  width: 20px;
+  height: 2.4px;
+  border-radius: 3px;
+  background: currentColor;
+  transition: transform .25s ease, opacity .2s ease;
+}
+/* Три полоски складываются в крестик. 7.4px = (2.4 * 2 + зазор 5) / 2 */
+.mn-toggle.is-open span:nth-child(1) { transform: translateY(7.4px) rotate(45deg); }
+.mn-toggle.is-open span:nth-child(2) { opacity: 0; }
+.mn-toggle.is-open span:nth-child(3) { transform: translateY(-7.4px) rotate(-45deg); }
+
+/* ---------------------------------------------------------------- панель */
+/* Базовое состояние — выпадающая панель под шапкой (мобильный вид). */
+.mn-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  padding: 10px;
+  background: rgba(255, 255, 255, .96);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--mn-border);
+  box-shadow: 0 18px 30px -18px rgba(33, 37, 41, .35);
+  transform: translateY(-12px);
+  opacity: 0;
+  visibility: hidden;
+  /* visibility переключается через 0s: мгновенно при открытии (0 задержки)
+     и с задержкой в .25s при закрытии, чтобы панель не исчезла, пока
+     доезжает анимация. Если задать здесь visibility .25s, браузер
+     переключит её на середине анимации — первую половину открытия
+     панель невидима и по ней нельзя кликнуть. */
+  transition: transform .25s ease, opacity .25s ease, visibility 0s linear .25s;
+}
+.mn-panel.is-open {
+  transform: translateY(0);
+  opacity: 1;
+  visibility: visible;
+  transition: transform .25s ease, opacity .25s ease, visibility 0s;
+}
+
+.mn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mn-link {
+  display: block;
+  padding: 12px;
+  font-size: 16px;
+  border-radius: var(--mn-radius-sm);
+  text-decoration: none;
+  color: var(--mn-ink);
+  transition: background .2s ease, color .2s ease;
+}
+.mn-link:hover,
+.mn-link:focus-visible {
+  background: var(--mn-bg);
+  color: var(--mn-accent-dark);
+}
+
+/* Кнопка заявки внутри панели — на широких экранах не нужна,
+   там своя в шапке (переключается в @media ниже). */
+.mn-panel-cta { display: block; }
+.mn-btn {
+  display: block;
+  margin-top: 8px;
+  padding: 14px 16px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  color: #fff;
+  background: var(--mn-accent);
+  border-radius: var(--mn-radius-sm);
+  transition: background .2s ease;
+}
+.mn-btn:hover,
+.mn-btn:focus-visible { background: var(--mn-accent-dark); color: #fff; }
+
+/* Шапка справа: кнопка заявки + сендвич */
+.mn-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+/* На мобильных показываем только сендвич — кнопка заявки есть в панели */
+.mn-actions .mn-btn { display: none; margin: 0; }
+
+/* ==================================================== широкий экран
+   Единственное место в проекте, где задан порог 1080px.            */
+@media (min-width: 1080px) {
+  .mn-panel {
+    position: static;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transform: none;
+    opacity: 1;
+    visibility: visible;
+    transition: none;
+  }
+  .mn-list {
+    flex-direction: row;
+    gap: 26px;
+  }
+  .mn-link { padding: 8px 0; font-size: 15px; }
+  .mn-link:hover,
+  .mn-link:focus-visible { background: none; }
+
+  .mn-toggle { display: none; }
+  .mn-panel-cta { display: none; }
+  .mn-actions .mn-btn { display: inline-block; padding: 10px 18px; font-size: 14px; }
+}
+
+/* Подпись логотипа возвращается, когда меню раскрыто и есть запас */
+@media (min-width: 1200px) {
+  .mn-logo__tagline { display: block; }
+}
+
+/* Очень узкие телефоны */
+@media (max-width: 420px) {
+  .mn-logo__tagline { max-width: 170px; font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mn-panel { transition: none; }
+  .mn-toggle span { transition: none; }
+}

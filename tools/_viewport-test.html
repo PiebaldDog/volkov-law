@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Проверка адаптива</title>
+<style>
+  body { margin: 0; background: #333; display: flex; gap: 16px; padding: 16px; align-items: flex-start; }
+  iframe { border: 0; background: #fff; flex: none; }
+  .m375 { width: 375px; height: 812px; }
+  .m360 { width: 360px; height: 780px; }
+  .t768 { width: 768px; height: 1024px; }
+</style>
+</head>
+<body>
+  <iframe class="m375" src="../index.html" title="375 px"></iframe>
+  <iframe class="m360" src="../index.html" title="360 px"></iframe>
+  <iframe class="t768" src="../index.html" title="768 px"></iframe>
+</body>
+</html>

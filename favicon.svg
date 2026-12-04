@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Александр Волков — семейный юрист">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b5588"/>
+      <stop offset="1" stop-color="#122a49"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="none" stroke="#ffffff" stroke-opacity=".18" stroke-width="1"/>
+
+  <!-- «А» -->
+  <path d="M11 44 20.6 23.5 30.2 44M15.2 36.5h10.8M11 44v3.2M30.2 44v3.2"
+        fill="none" stroke="#ffffff" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- «В» -->
+  <path d="M34.5 23.5v18.5M34.5 23.5h6.4c3.9 0 3.9 8.7 0 8.7h-6.4M34.5 32.2h7.3c4.2 0 4.2 9.8 0 9.8h-7.3"
+        fill="none" stroke="#ffffff" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="25" y="50.5" width="14" height="2.4" rx="1.2" fill="#c9a475"/>
+</svg>

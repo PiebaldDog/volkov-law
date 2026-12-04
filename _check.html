@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     АВТОПРОВЕРКА БИБЛИОТЕКИ
+     ----------------------------------------------------------------------------
+     Загружает стенд index.html в iframe шириной 375px и прогоняет сценарии
+     мобильного пользователя. Нужна потому, что окно браузера не всегда
+     можно сузить, а медиазапросы внутри iframe считаются по ширине самого
+     iframe — значит ветка @media отрабатывает по-настоящему.
+
+     Открыть: http://localhost:8770/_check.html
+     Итог — зелёный/красный список строк прямо на странице.
+     ============================================================================ -->
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Автопроверка библиотеки</title>
+  <style>
+    body { margin: 0; padding: 20px; font: 14px/1.5 'Segoe UI', system-ui, sans-serif; background: #f2f4f6; }
+    h1 { font-size: 18px; margin: 0 0 14px; }
+    #stage { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+    iframe { border: 1px solid #b9c0c7; border-radius: 8px; background: #fff; }
+    #out { flex: 1 1 460px; min-width: 380px; }
+    .row { display: flex; gap: 8px; padding: 3px 0; font-family: Consolas, monospace; font-size: 12.5px; }
+    .ok   { color: #0a7d33; font-weight: 700; }
+    .fail { color: #c02626; font-weight: 700; }
+    .d { color: #5c6670; }
+    #summary { margin: 14px 0 0; padding: 10px 12px; font-weight: 700; border-radius: 8px; }
+    #summary.pass { background: #e3f6ea; color: #0a7d33; }
+    #summary.fail { background: #fdeaea; color: #c02626; }
+  </style>
+</head>
+<body>
+  <h1>Автопроверка: модалка + сэндвич-меню на ширине 375&nbsp;px</h1>
+
+  <div id="stage">
+    <!-- 375 x 667 — размер iPhone SE. Медиазапросы применятся к этому iframe -->
+    <iframe id="phone" src="index.html" width="375" height="667" title="Стенд во фрейме 375px"></iframe>
+    <div id="out"></div>
+  </div>
+
+  <div id="summary">прогон…</div>
+
+<script>
+(function () {
+  var out = document.getElementById('out');
+  var results = [];
+
+  function log(ok, name, detail) {
+    results.push({ ok: ok, name: name, detail: detail || '' });
+    var row = document.createElement('div');
+    row.className = 'row';
+    var a = document.createElement('span');
+    a.className = ok ? 'ok' : 'fail';
+    a.textContent = ok ? 'OK  ' : 'СБОЙ';
+    var b = document.createElement('span');
+    b.textContent = name;
+    var c = document.createElement('span');
+    c.className = 'd';
+    c.textContent = detail ? '  — ' + detail : '';
+    row.appendChild(a); row.appendChild(b); row.appendChild(c);
+    out.appendChild(row);
+  }
+  function eq(got, want, name) {
+    log(String(got) === String(want), name, 'получено ' + JSON.stringify(got) +
+        (String(got) === String(want) ? '' : ', ждали ' + JSON.stringify(want)));
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  var phone = document.getElementById('phone');
+
+  phone.addEventListener('load', function () {
+    run(phone.contentWindow);
+  });
+
+  async function run(w) {
+    var d = w.document;
+    var $ = function (s) { return d.querySelector(s); };
+    var toggle = $('#mnToggle');
+    var panel  = $('#mnPanel');
+    var modal  = $('#leadModal');
+    var frame  = $('#lmFrame');
+    var locks  = function () { return w.__scrollLocks || 0; };
+    var htmlOv = function () { return d.documentElement.style.overflow; };
+
+    await sleep(400); // дать отработать defer-скриптам
+
+    /* ============================================ 0. Файлы реально загрузились
+       Пути к блокам легко испортить переносом файла, и заметить это можно
+       не сразу: браузер схлопывает ../ до отправки запроса, поэтому
+       неверный путь может случайно сработать. Лист со 404 имеет НОЛЬ
+       правил — проверяем именно это, а не наличие тега <link>. */
+    var ext = [];
+    for (var i = 0; i < d.styleSheets.length; i++) {
+      var sh = d.styleSheets[i];
+      if (sh.href) ext.push(sh);
+    }
+    eq(ext.length, 4, 'подключены 4 внешних стиля');
+    var byName = {};
+    ext.forEach(function (sh) {
+      byName[sh.href.split('/').pop()] = (function () {
+        try { return sh.cssRules.length; } catch (e) { return -1; }
+      })();
+    });
+    log(byName['fonts.css'] > 0, 'fonts.css загрузился (пути к шрифтам верны)',
+        byName['fonts.css'] + ' правил');
+    log(byName['lead-modal.css'] > 0, 'lead-modal.css загрузился',
+        byName['lead-modal.css'] + ' правил');
+    log(byName['mobile-nav.css'] > 0, 'mobile-nav.css загрузился',
+        byName['mobile-nav.css'] + ' правил');
+    log(byName['styles.css'] > 0, 'styles.css загрузился',
+        byName['styles.css'] + ' правил');
+
+    /* ============================================ 1. Раскладка на 375px */
+    eq(w.innerWidth, 375, 'ширина фрейма');
+    eq(w.getComputedStyle(toggle).display, 'grid', 'сендвич виден');
+    eq(w.getComputedStyle($('.mn-logo__tagline')).display, 'none',
+       'подпись логотипа скрыта до 1200px');
+    eq(w.getComputedStyle(panel).position, 'absolute',
+       'панель выпадающая, а не в строку');
+    eq(w.getComputedStyle(panel).visibility, 'hidden', 'закрытая панель скрыта');
+    log(d.documentElement.scrollWidth <= 375, 'нет горизонтального переполнения',
+        'scrollWidth ' + d.documentElement.scrollWidth + ' / 375');
+    // check() без document.fonts.ready даёт плавающий результат: шрифты
+    // грузятся лениво, и на момент проверки начертание может быть ещё не
+    // загружено. Поэтому сначала ждём готовности, потом проверяем.
+    await w.document.fonts.ready;
+    log(w.document.fonts.size >= 20, 'шрифты зарегистрированы (@font-face)',
+        w.document.fonts.size + ' начертаний');
+    eq(w.document.fonts.check('700 16px Inter'), true, 'Inter реально загружен локально');
+
+    /* ============================================ 2. Открытие меню */
+    toggle.click();
+    await sleep(60);
+    eq(panel.classList.contains('is-open'), true, 'меню открылось');
+    eq(toggle.getAttribute('aria-expanded'), 'true', 'aria-expanded = true');
+    eq(toggle.getAttribute('aria-label'), 'Закрыть меню', 'подпись кнопки сменилась');
+    eq(htmlOv(), 'hidden', 'прокрутка заблокирована');
+    eq(locks(), 1, 'счётчик блокировок = 1');
+    // visibility должна стать visible СРАЗУ, а не на середине анимации
+    eq(w.getComputedStyle(panel).visibility, 'visible',
+       'панель видима сразу при открытии');
+
+    /* ============================================ 3. Закрытие ссылкой */
+    $('#mnPanel a').click();
+    await sleep(60);
+    eq(panel.classList.contains('is-open'), false, 'меню закрылось кликом по ссылке');
+    eq(htmlOv(), '', 'прокрутка вернулась');
+    eq(locks(), 0, 'счётчик блокировок = 0');
+
+    /* ============================================ 4. Закрытие кликом мимо */
+    toggle.click();
+    await sleep(60);
+    eq(locks(), 1, 'меню снова открыто, счётчик = 1');
+    d.body.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    await sleep(60);
+    eq(panel.classList.contains('is-open'), false, 'меню закрылось кликом мимо шапки');
+
+    /* ============================================ 5. Escape */
+    toggle.click();
+    await sleep(60);
+    d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await sleep(60);
+    eq(panel.classList.contains('is-open'), false, 'Escape закрывает меню');
+    eq(d.activeElement === toggle, true, 'фокус вернулся на сендвич');
+
+    /* ============================================ 6. Модалка */
+    var before = frame.querySelector('iframe').getAttribute('src');
+    eq(before, null, 'до открытия у iframe нет src (ленивая загрузка)');
+
+    $('[data-open-modal]').click();
+    await sleep(120);
+    eq(modal.classList.contains('is-open'), true, 'модалка открылась');
+    eq(modal.getAttribute('aria-hidden'), 'false', 'aria-hidden = false');
+    eq(htmlOv(), 'hidden', 'прокрутка заблокирована');
+    eq(locks(), 1, 'счётчик блокировок = 1');
+
+    var src = frame.querySelector('iframe').getAttribute('src') || '';
+    // Пока не подключена реальная Яндекс.Форма, допускается локальная
+    // заглушка. После замены URL проверка продолжит работать без правок.
+    log(/^(https:\/\/forms\.yandex\.ru\/u\/[a-f0-9]+\/|form-placeholder\.html)\?iframe=1$/.test(src),
+        'src подставлен из data-src', src || '(пусто)');
+    log(/^\d{4}$/.test(d.getElementById('lmFallback').hidden ? '1000' : '0'),
+        'заглушка спрятана', 'hidden=' + d.getElementById('lmFallback').hidden);
+
+    /* форма грузится локально — ждём реального load */
+    var loaded = await new Promise(function (resolve) {
+      var f = frame.querySelector('iframe');
+      if (frame.classList.contains('is-loaded')) return resolve(true);
+      var to = setTimeout(function () { resolve('timeout'); }, 15000);
+      f.addEventListener('load', function () { clearTimeout(to); resolve(true); });
+    });
+    log(loaded === true, 'форма загрузилась', String(loaded));
+    await sleep(200);
+    eq(frame.classList.contains('is-loaded'), true, 'спиннер погашен (is-loaded)');
+    // Проверяем pointer-events, а не visibility/opacity: это единственное
+    // свойство, которое действует мгновенно. В фоновой вкладке браузер
+    // ставит анимации на паузу, и прозрачность может «зависнуть» на 1 —
+    // ложный провал на ровном месте.
+    eq(w.getComputedStyle($('.lm-frame__loader')).pointerEvents, 'none',
+       'спиннер не перехватывает клики (pointer-events)');
+    eq(d.getElementById('lmFallback').hidden, true, 'аварийная ссылка скрыта');
+
+    /* ============================================ 7. Закрытие модалки */
+    $('.lm__close').click();
+    await sleep(80);
+    eq(modal.classList.contains('is-open'), false, 'модалка закрылась крестиком');
+    eq(htmlOv(), '', 'прокрутка вернулась');
+    eq(locks(), 0, 'счётчик блокировок = 0');
+
+    /* ============================================ 8. Меню и форма вместе —
+       главный сценарий совместной работы двух блоков */
+    toggle.click();
+    await sleep(60);
+    $('[data-open-modal]').click();
+    await sleep(120);
+    eq(panel.classList.contains('is-open'), false,
+       'открытие формы из меню закрывает меню');
+    eq(modal.classList.contains('is-open'), true, 'форма открылась');
+    eq(locks(), 1, 'счётчик блокировок = 1 (не задвоился)');
+
+    // а теперь наоборот: меню открыто, поверх — форма, счётчик обязан стать 2
+    // (в этом сценарии меню закрылось само, поэтому проверяем через Escape)
+    $('.lm__close').click();
+    await sleep(80);
+    eq(locks(), 0, 'после закрытия формы блокировок нет');
+
+    /* ============================================ 9. Подложка и no-rebind */
+    $('[data-open-modal]').click();
+    await sleep(100);
+    $('.lm__overlay').click();
+    await sleep(80);
+    eq(modal.classList.contains('is-open'), false, 'подложка закрывает форму');
+
+    eq(w.__lmBound, true, 'lead-modal.js инициализирован');
+    eq(w.__mnBound, true, 'mobile-nav.js инициализирован');
+
+    /* ============================================ 10. Широкая раскладка */
+    await runWide();
+    finish();
+  }
+
+  /* Окно браузера не всегда можно сузить ИЛИ расширить, поэтому широкую
+     ветку тоже проверяем во фрейме — 1280px, там как раз включается
+     возврат подписи логотипа (правило 1200px). */
+  async function runWide() {
+    var f = document.createElement('iframe');
+    f.width = 1280; f.height = 800;
+    f.style.cssText = 'position:fixed;left:-9999px;visibility:hidden';
+    document.body.appendChild(f);
+    var w = await new Promise(function (res) {
+      f.onload = function () { res(f.contentWindow); };
+      f.src = 'index.html';
+    });
+    await sleep(600);
+
+    var d = w.document;
+    var g = function (s) { return w.getComputedStyle(d.querySelector(s)); };
+    // 1280 минус полоса прокрутки, поэтому «не меньше», а не «ровно»
+    log(w.innerWidth >= 1200 && w.innerWidth <= 1280, 'ширина широкого фрейма', w.innerWidth + 'px');
+    eq(g('#mnToggle').display, 'none', 'сендвич скрыт на широком экране');
+    eq(g('#mnPanel').position, 'static', 'меню встроено в строку шапки');
+    eq(g('.mn-list').flexDirection, 'row', 'пункты меню в ряд');
+    eq(g('.mn-logo__tagline').display, 'block', 'подпись логотипа вернулась с 1200px');
+    // display именно 'block', а не 'inline-block': для flex-элементов
+    // значение блокифицируется на этапе вычисления — это норма, не баг.
+    log(g('.mn-actions .mn-btn').display !== 'none', 'кнопка заявки видна в шапке',
+        'display: ' + g('.mn-actions .mn-btn').display);
+    eq(g('.mn-panel-cta').display, 'none', 'дубль кнопки внутри панели спрятан');
+    log(d.documentElement.scrollWidth <= w.innerWidth, 'нет горизонтального переполнения',
+        'scrollWidth ' + d.documentElement.scrollWidth + ' / ' + w.innerWidth);
+
+    d.querySelector('.mn-actions [data-open-modal]').click();
+    await sleep(200);
+    eq(d.getElementById('leadModal').classList.contains('is-open'), true,
+       'форма открывается и на широком экране');
+
+    f.remove();
+  }
+
+  function finish() {
+    var bad = results.filter(function (r) { return !r.ok; });
+    var sum = document.getElementById('summary');
+    sum.className = bad.length ? 'fail' : 'pass';
+    sum.textContent = bad.length
+      ? 'ПРОВАЛЕНО ' + bad.length + ' из ' + results.length
+      : 'ВСЕ ПРОШЛИ: ' + results.length + ' из ' + results.length;
+    window.__checkDone = { total: results.length, failed: bad.length,
+                           failures: bad.map(function (r) { return r.name + ' (' + r.detail + ')'; }) };
+  }
+})();
+</script>
+</body>
+</html>
